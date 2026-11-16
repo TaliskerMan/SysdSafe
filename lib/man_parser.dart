@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Chuck Talk <cwtalk1@gmail.com>
+// Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
 // SysdSafe is free software: you can redistribute it and/or modify
@@ -40,6 +40,39 @@ class ManParserService {
     'systemd.unit',
   ];
 
+  Future<String?> _convertManPageToMarkdown(String page) async {
+    final pathResult = await Process.run('man', ['-w', page]);
+    if (pathResult.exitCode != 0) return null;
+
+    final path = (pathResult.stdout as String).trim();
+    if (path.isEmpty) return null;
+
+    if (path.endsWith('.gz')) {
+      final zcatProcess = await Process.start('zcat', [path]);
+      final pandocProcess = await Process.start('pandoc', [
+        '-f',
+        'man',
+        '-t',
+        'markdown',
+      ]);
+      await zcatProcess.stdout.pipe(pandocProcess.stdin);
+      final pandocOutput = await pandocProcess.stdout
+          .transform(const SystemEncoding().decoder)
+          .join();
+      final exitCode = await pandocProcess.exitCode;
+      return exitCode == 0 ? pandocOutput : null;
+    }
+
+    final pandocResult = await Process.run('pandoc', [
+      '-f',
+      'man',
+      '-t',
+      'markdown',
+      path,
+    ]);
+    return pandocResult.exitCode == 0 ? pandocResult.stdout as String : null;
+  }
+
   Future<List<ParsedDirective>> parseAll({
     void Function(double)? onProgress,
   }) async {
@@ -49,56 +82,33 @@ class ManParserService {
 
     for (final page in targetManPages) {
       try {
-        // Find man page path
-        final pathResult = await Process.run('man', ['-w', page]);
-        if (pathResult.exitCode != 0) continue;
-
-        final path = (pathResult.stdout as String).trim();
-        if (path.isEmpty) continue;
-
-        // Convert to markdown
-        ProcessResult pandocResult;
-        if (path.endsWith('.gz')) {
-          final zcatProcess = await Process.start('zcat', [path]);
-          final pandocProcess = await Process.start('pandoc', [
-            '-f',
-            'man',
-            '-t',
-            'markdown',
-          ]);
-
-          zcatProcess.stdout.pipe(pandocProcess.stdin);
-
-          final pandocOutput = await pandocProcess.stdout
-              .transform(const SystemEncoding().decoder)
-              .join();
-          final exitCode = await pandocProcess.exitCode;
-
-          if (exitCode == 0) {
-            allDirectives.addAll(_parseMarkdown(pandocOutput));
-          }
-        } else {
-          pandocResult = await Process.run('pandoc', [
-            '-f',
-            'man',
-            '-t',
-            'markdown',
-            path,
-          ]);
-          if (pandocResult.exitCode == 0) {
-            allDirectives.addAll(_parseMarkdown(pandocResult.stdout as String));
-          }
+        final markdown = await _convertManPageToMarkdown(page);
+        if (markdown != null) {
+          allDirectives.addAll(_parseMarkdown(markdown));
         }
       } catch (error) {
         LogService.error('Error parsing man page $page: $error');
       }
       current++;
-      if (onProgress != null) {
-        onProgress(current / total);
-      }
+      onProgress?.call(current / total);
     }
 
     return allDirectives;
+  }
+
+  static void _flushDirective(
+    List<ParsedDirective> parsed,
+    String? directive,
+    List<String> explanation,
+  ) {
+    if (directive == null || explanation.isEmpty) return;
+    parsed.add(
+      ParsedDirective(
+        directive: directive,
+        explanationMarkdown: explanation.join('\n').trim(),
+        snippet: '$directive=...',
+      ),
+    );
   }
 
   /// Parse the markdown text content converted from the manual page.
@@ -108,58 +118,24 @@ class ManParserService {
 
     String? currentDirective;
     var currentExplanation = <String>[];
-
-    // Regex to match *DirectiveName=* or similar headers.
     final directiveRegex = RegExp(r'^\*([A-Za-z0-9]+)=\*$');
 
     for (final line in lines) {
       final match = directiveRegex.firstMatch(line.trim());
       if (match != null) {
-        // Save previous if exists
-        if (currentDirective != null && currentExplanation.isNotEmpty) {
-          parsed.add(
-            ParsedDirective(
-              directive: currentDirective,
-              explanationMarkdown: currentExplanation.join('\n').trim(),
-              snippet: '$currentDirective=...',
-            ),
-          );
-        }
-
+        _flushDirective(parsed, currentDirective, currentExplanation);
         currentDirective = match.group(1);
         currentExplanation = [];
       } else if (line.startsWith('# ')) {
-        // Save previous if we hit a new major section header
-        if (currentDirective != null && currentExplanation.isNotEmpty) {
-          parsed.add(
-            ParsedDirective(
-              directive: currentDirective,
-              explanationMarkdown: currentExplanation.join('\n').trim(),
-              snippet: '$currentDirective=...',
-            ),
-          );
-        }
+        _flushDirective(parsed, currentDirective, currentExplanation);
         currentDirective = null;
         currentExplanation = [];
-      } else {
-        if (currentDirective != null) {
-          // Clean up blockquote markers inserted by pandoc
-          currentExplanation.add(line.replaceFirst(RegExp(r'^>\s?'), ''));
-        }
+      } else if (currentDirective != null) {
+        currentExplanation.add(line.replaceFirst(RegExp(r'^>\s?'), ''));
       }
     }
 
-    // Catch the last one
-    if (currentDirective != null && currentExplanation.isNotEmpty) {
-      parsed.add(
-        ParsedDirective(
-          directive: currentDirective,
-          explanationMarkdown: currentExplanation.join('\n').trim(),
-          snippet: '$currentDirective=...',
-        ),
-      );
-    }
-
+    _flushDirective(parsed, currentDirective, currentExplanation);
     return parsed;
   }
 }

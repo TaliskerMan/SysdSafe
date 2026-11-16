@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Chuck Talk <cwtalk1@gmail.com>
+// Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
 // SysdSafe is free software: you can redistribute it and/or modify
@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sysdsafe/engine/recommendations.dart';
 import 'package:sysdsafe/hardening.dart';
+import 'package:sysdsafe/logging.dart';
 import 'package:sysdsafe/scanner.dart';
 
 /// Reads a `NAME="..."` assignment from the root helper script.
@@ -234,6 +235,27 @@ void main() {
       expect(vulns.length, 1);
       expect(vulns.single.name, 'NoNewPrivileges');
       expect(vulns.single.exposure, 0.2);
+    });
+  });
+
+  group('LogService sanitization and persistence', () {
+    test('sanitize strips CR and LF control characters', () {
+      expect(
+        LogService.sanitize('normal\r\ninjected line'),
+        r'normal\r\ninjected line',
+      );
+    });
+
+    test('init, info, warning, error, and getLogContents work end-to-end', () async {
+      await LogService().init();
+      LogService.info('test info line');
+      LogService.warning('test warn line');
+      LogService.error('test error line');
+      final contents = await LogService.getLogContents();
+      expect(contents, contains('test info line'));
+      expect(contents, contains('test warn line'));
+      expect(contents, contains('test error line'));
+      expect(LogService.logFilePath, isNotNull);
     });
   });
 }

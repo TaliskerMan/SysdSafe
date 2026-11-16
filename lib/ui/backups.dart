@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Chuck Talk <cwtalk1@gmail.com>
+// Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
 // SysdSafe is free software: you can redistribute it and/or modify
@@ -272,11 +272,11 @@ class _BackupsScreenState extends State<BackupsScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: Row(
+          title: const Row(
             children: [
-              const Icon(Icons.restore_page, color: Colors.blueAccent),
-              const SizedBox(width: 8),
-              const Text('Confirm Restoration'),
+              Icon(Icons.restore_page, color: Colors.blueAccent),
+              SizedBox(width: 8),
+              Text('Confirm Restoration'),
             ],
           ),
           content: Text(
@@ -636,23 +636,130 @@ class _BackupsScreenState extends State<BackupsScreen> {
     );
   }
 
+  Widget _buildBackupStatusChip(BackupStatusItem item, AppState appState) {
+    final isActive = item.isOverrideActive;
+    final chipColor = isActive ? Colors.orangeAccent : Colors.greenAccent;
+    final bgBase = isActive ? Colors.orange : Colors.green;
+    return Chip(
+      avatar: Icon(
+        isActive ? Icons.security : Icons.check_circle,
+        size: 16,
+        color: chipColor,
+      ),
+      label: Text(
+        isActive ? 'Change Active' : 'Original State',
+        style: TextStyle(
+          fontSize: appState.fontSizeBase - 2,
+          fontWeight: FontWeight.bold,
+          color: chipColor,
+        ),
+      ),
+      backgroundColor: bgBase.withValues(alpha: 0.15),
+    );
+  }
+
+  Widget _buildBackupMetadataRow(
+    BackupStatusItem item,
+    AppState appState,
+    bool isDark,
+  ) {
+    final iconColor = isDark ? Colors.white54 : Colors.black45;
+    final textColor = isDark ? Colors.white70 : Colors.black54;
+    return Row(
+      children: [
+        Icon(Icons.access_time, size: 14, color: iconColor),
+        const SizedBox(width: 4),
+        Text(
+          'Backup Captured: ${item.formattedDate}',
+          style: TextStyle(
+            fontSize: appState.fontSizeBase - 2,
+            color: textColor,
+          ),
+        ),
+        if (item.backupFilePath != null) ...[
+          const SizedBox(width: 16),
+          Icon(Icons.folder_outlined, size: 14, color: iconColor),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              item.backupFilePath!,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: appState.fontSizeBase - 2,
+                color: textColor,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildBackupActionRow(BackupStatusItem item, AppState appState) {
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              icon: const Icon(Icons.visibility, size: 16),
+              label: const Text('View Original State'),
+              onPressed: () => _showOriginalContentDialog(item, appState),
+            ),
+            if (item.isOverrideActive)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.code, size: 16),
+                label: const Text('View Applied Changes'),
+                onPressed: () => _showAppliedChangesDialog(item, appState),
+              ),
+          ],
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (item.isOverrideActive)
+              FilledButton.icon(
+                icon: const Icon(Icons.restore, size: 18),
+                label: const Text('Restore to Original State'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.blue[700],
+                ),
+                onPressed: () => _confirmAndRestoreService(item),
+              )
+            else
+              IconButton(
+                icon: const Icon(Icons.delete_outline, size: 20),
+                tooltip: 'Delete Backup Snapshot',
+                onPressed: () => _confirmAndDeleteBackup(item),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
   /// Builds an individual backup card in the scrolling listing.
   Widget _buildBackupCard(
     BackupStatusItem item,
     AppState appState,
     bool isDark,
   ) {
+    final borderSide = item.isOverrideActive
+        ? BorderSide(color: Colors.orange.withValues(alpha: 0.5), width: 1.5)
+        : BorderSide.none;
+
     return Card(
       elevation: 2,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: item.isOverrideActive
-              ? Colors.orange.withValues(alpha: 0.5)
-              : Colors.transparent,
-          width: item.isOverrideActive ? 1.5 : 0,
-        ),
+        side: borderSide,
       ),
       color: isDark ? const Color(0xFF1E293B) : Colors.white,
       child: Padding(
@@ -676,116 +783,13 @@ class _BackupsScreenState extends State<BackupsScreen> {
                     ),
                   ),
                 ),
-                Chip(
-                  avatar: Icon(
-                    item.isOverrideActive
-                        ? Icons.security
-                        : Icons.check_circle,
-                    size: 16,
-                    color: item.isOverrideActive
-                        ? Colors.orangeAccent
-                        : Colors.greenAccent,
-                  ),
-                  label: Text(
-                    item.isOverrideActive ? 'Change Active' : 'Original State',
-                    style: TextStyle(
-                      fontSize: appState.fontSizeBase - 2,
-                      fontWeight: FontWeight.bold,
-                      color: item.isOverrideActive
-                          ? Colors.orangeAccent
-                          : Colors.greenAccent,
-                    ),
-                  ),
-                  backgroundColor: item.isOverrideActive
-                      ? Colors.orange.withValues(alpha: 0.15)
-                      : Colors.green.withValues(alpha: 0.15),
-                ),
+                _buildBackupStatusChip(item, appState),
               ],
             ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Icon(
-                  Icons.access_time,
-                  size: 14,
-                  color: isDark ? Colors.white54 : Colors.black45,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  'Backup Captured: ${item.formattedDate}',
-                  style: TextStyle(
-                    fontSize: appState.fontSizeBase - 2,
-                    color: isDark ? Colors.white70 : Colors.black54,
-                  ),
-                ),
-                if (item.backupFilePath != null) ...[
-                  const SizedBox(width: 16),
-                  Icon(
-                    Icons.folder_outlined,
-                    size: 14,
-                    color: isDark ? Colors.white54 : Colors.black45,
-                  ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      item.backupFilePath!,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: appState.fontSizeBase - 2,
-                        color: isDark ? Colors.white70 : Colors.black54,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+            _buildBackupMetadataRow(item, appState, isDark),
             const Divider(height: 24),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.visibility, size: 16),
-                      label: const Text('View Original State'),
-                      onPressed: () => _showOriginalContentDialog(item, appState),
-                    ),
-                    if (item.isOverrideActive)
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.code, size: 16),
-                        label: const Text('View Applied Changes'),
-                        onPressed: () => _showAppliedChangesDialog(item, appState),
-                      ),
-                  ],
-                ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (item.isOverrideActive)
-                      FilledButton.icon(
-                        icon: const Icon(Icons.restore, size: 18),
-                        label: const Text('Restore to Original State'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.blue[700],
-                        ),
-                        onPressed: () => _confirmAndRestoreService(item),
-                      )
-                    else
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 20),
-                        tooltip: 'Delete Backup Snapshot',
-                        onPressed: () => _confirmAndDeleteBackup(item),
-                      ),
-                  ],
-                ),
-              ],
-            ),
+            _buildBackupActionRow(item, appState),
           ],
         ),
       ),

@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Chuck Talk <cwtalk1@gmail.com>
+// Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
 // SysdSafe is free software: you can redistribute it and/or modify
@@ -92,8 +92,8 @@ void main() {
     expect(find.byType(LegalScreen), findsOneWidget);
   });
 
-  testWidgets('AboutScreen renders v1.0.15 version chip per CP-AutoIncrement', (tester) async {
-    // (CP-AutoIncrement): Verifies that current release version 1.0.15 is shown
+  testWidgets('AboutScreen renders v1.0.16 version chip per CP-AutoIncrement', (tester) async {
+    // (CP-AutoIncrement): Verifies that current release version 1.0.16 is shown
     await tester.pumpWidget(
       ChangeNotifierProvider(
         create: (context) => AppState(),
@@ -104,7 +104,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('v1.0.15'), findsOneWidget);
+    expect(find.text('v1.0.16'), findsOneWidget);
     expect(find.text('What is SysdSafe?'), findsOneWidget);
   });
 

@@ -55,7 +55,7 @@ app.*.map.json
 *.deb.sha512
 sysdsafe_*_amd64/
 artifacts/
-sonar-project.properties
+.scannerwork/
 
 # Product presentation / video materials
 preso/

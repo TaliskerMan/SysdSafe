@@ -1,0 +1,6 @@
+Audit/
+build/
+.dart_tool/
+linux/flutter/
+preso/
+*.pdf

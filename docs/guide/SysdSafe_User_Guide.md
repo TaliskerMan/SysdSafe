@@ -1,6 +1,6 @@
 title: SysdSafe
 subtitle: Installation and User Guide
-version: 1.0.14
+version: 1.0.16
 platforms: Linux (Debian, Ubuntu and derivatives)
 ## About SysdSafe
 

@@ -73,7 +73,8 @@ case "$cmd" in
     [[ "$file" == "$dir/$DROPIN_NAME" ]]        || die "drop-in file path does not match unit"
     is_protected "$unit"                        && die "refusing to auto-harden protected unit $unit"
     valid_content "$content"                    || die "content contains lines other than the Tier 1 allowlist"
-    mkdir -p -m 0755 -- "$dir"
+    mkdir -p -- "$dir"
+    chmod 0755 -- "$dir"
     # Write to a temp file in the same directory, then rename: the drop-in is
     # never seen half-written. printf '%s' writes bytes exactly (no backslash
     # or %-specifier interpretation).

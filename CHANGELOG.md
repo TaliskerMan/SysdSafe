@@ -4,6 +4,16 @@ All notable changes to the SysdSafe project are documented in this file. This pr
 
 ---
 
+## [1.0.16] - 2026-11-15
+
+### Security & SonarQube Cloud Quality Gate Remediation
+- **Zero Open SonarQube Cloud Issues:** Remediated all 54 SonarQube Cloud findings across `lib/**/*.dart`, `assets/audit_viewer.html`, `docs/guide/build_guide.js`, `build.sh`, `scripts/package_deb.sh`, and `scripts/publish_release.sh`.
+- **Guide Builder Path Traversal & ReDoS Hardening (`jssecurity:S8707`, `javascript:S8786`):** Migrated `docs/guide/build_guide.js` to Node ESM with canonical `resolveContainedPath()` path-containment validation inside `REPO_ROOT` and linear-time $O(n)$ parsers.
+- **Audit Viewer Accessibility & Modern Web APIs (`css:S7924`, `css:S9440`, `css:S9449`, `javascript:S7756`, `javascript:S3735`):** Enforced WCAG AA contrast, `prefers-reduced-motion: reduce`, explicit CSS transition properties, `Blob#text()`, and `requestAnimationFrame()`.
+- **Log Sanitization & Rotation (`CP-Logging`):** Added CR/LF control-character sanitization, `0600` file permissions, and a 5 MiB rotation cap (`app.log` -> `app.log.1`) in `LogService`.
+
+---
+
 ## [1.0.15] - 2026-10-23
 
 ### Maintenance & Build Pipeline

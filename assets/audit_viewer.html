@@ -1,6 +1,6 @@
 <!--
   Hardening Audit Viewer
-  Copyright (C) 2026 Chuck Talk as a Nordheim Online product.
+  Copyright (C) 2026 Chuck Talk <chuck@nordheim.online> as a Nordheim Online product.
 
   This program is free software: you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -82,8 +82,9 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 1.5rem;
-    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
-    color: white;
+    background-color: #1e40af;
+    background-image: linear-gradient(135deg, #1e40af, #4c1d95);
+    color: #ffffff;
     font-weight: 600;
     border-radius: 9999px;
     cursor: pointer;
@@ -119,7 +120,12 @@
     font-weight: 600;
     font-size: 1rem;
     cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transition:
+      color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+      background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+      border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+      transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+      box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -170,7 +176,11 @@
     border: 1px solid var(--border-color);
     border-radius: 1rem;
     padding: 1.5rem;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition:
+      transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
@@ -294,6 +304,21 @@
     animation: fadeInScale 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .upload-btn,
+    .tab,
+    .card,
+    .card::before {
+      transition: none;
+    }
+
+    .card.show {
+      animation: none;
+      opacity: 1;
+      transform: none;
+    }
+  }
+
   /* Empty state */
   .empty-state {
     grid-column: 1 / -1;
@@ -321,7 +346,7 @@
     
     <div class="upload-container">
       <label for="file-upload" class="upload-btn">
-        <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+        <svg aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
         Select JSON File
       </label>
       <input id="file-upload" type="file" accept=".json" style="display: none;" />
@@ -347,20 +372,18 @@
   const order = ["UNSAFE", "EXPOSED", "MEDIUM", "OK"];
   let predicates = [];
 
-  document.getElementById('file-upload').addEventListener('change', function(event) {
+  document.getElementById('file-upload').addEventListener('change', async function(event) {
     const file = event.target.files[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = function(e) {
-      try {
-        auditData = JSON.parse(e.target.result);
-        initDashboard();
-      } catch (err) {
-        alert("Failed to parse the file. Please ensure it is a valid JSON file.");
-      }
-    };
-    reader.readAsText(file);
+    try {
+      const rawJson = await file.text();
+      auditData = JSON.parse(rawJson);
+      initDashboard();
+    } catch (err) {
+      console.error("Failed to parse JSON audit file:", err);
+      alert("Failed to parse the file. Please ensure it is a valid JSON file.");
+    }
   });
 
   function initDashboard() {
@@ -446,10 +469,7 @@
       `;
       
       gridContainer.appendChild(card);
-      
-      // Trigger reflow to restart animation and add 'show' class
-      void card.offsetWidth;
-      card.classList.add('show');
+      requestAnimationFrame(() => card.classList.add('show'));
     });
   }
 

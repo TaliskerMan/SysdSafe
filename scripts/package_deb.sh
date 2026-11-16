@@ -1,11 +1,11 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 # Versioning: pubspec.yaml is the single source of truth (no auto-increment).
 # This prevents the drift between pubspec, scripts/.version, the git tag, and
 # the built .deb. scripts/.version is kept in sync for any external consumers.
 VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
-if [ -z "$VERSION" ]; then
+if [[ -z "$VERSION" ]]; then
   echo "ERROR: could not read version from pubspec.yaml" >&2
   exit 1
 fi
@@ -15,18 +15,18 @@ echo "$VERSION" > scripts/.version
 echo "Building SysdSafe version $VERSION..."
 
 # Fix clang++ linker issue on some arm64/Linux environments
-if [ -d "/usr/lib/gcc/aarch64-linux-gnu/13" ]; then
+if [[ -d "/usr/lib/gcc/aarch64-linux-gnu/13" ]]; then
     export LIBRARY_PATH="/usr/lib/gcc/aarch64-linux-gnu/13:${LIBRARY_PATH:-}"
 fi
-if [ -d "/usr/include/c++/13" ]; then
+if [[ -d "/usr/include/c++/13" ]]; then
     export CPLUS_INCLUDE_PATH="/usr/include/c++/13:/usr/include/aarch64-linux-gnu/c++/13:${CPLUS_INCLUDE_PATH:-}"
 fi
 
 ARCH=$(dpkg --print-architecture)
 UNAME_M=$(uname -m)
-if [ "$UNAME_M" = "x86_64" ]; then
+if [[ "$UNAME_M" == "x86_64" ]]; then
     FLUTTER_ARCH="x64"
-elif [ "$UNAME_M" = "aarch64" ]; then
+elif [[ "$UNAME_M" == "aarch64" ]]; then
     FLUTTER_ARCH="arm64"
 else
     FLUTTER_ARCH="$UNAME_M"
@@ -66,8 +66,8 @@ cat <<'EOF' > "$DEB_DIR/usr/bin/$APP_NAME"
 # Enforces running with administrative privileges via Polkit (pkexec)
 
 # If already running as root, proceed directly to binary execution
-if [ "$(id -u)" -eq 0 ]; then
-    cd /opt/sysdsafe
+if [[ "$(id -u)" -eq 0 ]]; then
+    cd /opt/sysdsafe || exit 1
     exec ./sysdsafe "$@"
 fi
 
@@ -76,7 +76,7 @@ fi
 # also dropped when the X session ends.
 GRANTED_XHOST=0
 revoke_xhost() {
-    if [ "$GRANTED_XHOST" -eq 1 ] && command -v xhost >/dev/null 2>&1; then
+    if [[ "$GRANTED_XHOST" -eq 1 ]] && command -v xhost >/dev/null 2>&1; then
         xhost -SI:localuser:root >/dev/null 2>&1 || true
         GRANTED_XHOST=0
     fi
@@ -87,15 +87,13 @@ trap 'exit 129' HUP
 trap 'exit 143' TERM
 
 # Allow the local root user (only) to draw on this X11/XWayland display
-if command -v xhost >/dev/null 2>&1; then
-    if ! xhost 2>/dev/null | grep -qi 'SI:localuser:root$'; then
-        xhost +SI:localuser:root >/dev/null 2>&1 && GRANTED_XHOST=1
-    fi
+if command -v xhost >/dev/null 2>&1 && ! xhost 2>/dev/null | grep -qi 'SI:localuser:root$'; then
+    xhost +SI:localuser:root >/dev/null 2>&1 && GRANTED_XHOST=1
 fi
 
 # Forward display environment
 export DISPLAY="${DISPLAY:-:0}"
-if [ -n "$XAUTHORITY" ]; then
+if [[ -n "${XAUTHORITY:-}" ]]; then
     export XAUTHORITY="$XAUTHORITY"
 fi
 
@@ -104,7 +102,6 @@ pkexec /opt/sysdsafe/sysdsafe "$@"
 exit $?
 EOF
 chmod +x "$DEB_DIR/usr/bin/$APP_NAME"
-
 
 # Copy Icon
 cp assets/sysdsafe.png "$DEB_DIR/usr/share/icons/hicolor/256x256/apps/com.example.sysdsafe.png"
@@ -148,9 +145,7 @@ echo "Building package..."
 dpkg-deb --root-owner-group --build "$DEB_DIR"
 
 DEB_FILE="${APP_NAME}_${VERSION}_${ARCH}.deb"
-echo "Package created: ${DEB_FILE}"
+echo "Package created: $DEB_FILE"
 
-# Clean up build directory structure to leave only the DEB file
+# Cleanup
 rm -rf "$DEB_DIR"
-
-echo "Ready for release to GitHub!"

@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Chuck Talk <cwtalk1@gmail.com>
+// Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
 // SysdSafe is free software: you can redistribute it and/or modify

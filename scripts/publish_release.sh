@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 echo "=== SysdSafe Release Publisher ==="
 
@@ -7,23 +7,23 @@ echo "=== SysdSafe Release Publisher ==="
 GPG_KEY="1779CD0F50DBB64C187908264863C73517D810F8"
 
 # Ensure we are in the correct directory (sysdsafe root)
-if [ ! -d "scripts" ]; then
-    echo "Error: Please run this script from the root of the sysdsafe repository."
-    echo "Usage: ./scripts/publish_release.sh"
+if [[ ! -d "scripts" ]]; then
+    echo "Error: Please run this script from the root of the sysdsafe repository." >&2
+    echo "Usage: ./scripts/publish_release.sh" >&2
     exit 1
 fi
 
 # Extract the version from the .version file
-if [ ! -f "scripts/.version" ]; then
-    echo "Error: scripts/.version not found."
+if [[ ! -f "scripts/.version" ]]; then
+    echo "Error: scripts/.version not found." >&2
     exit 1
 fi
 
 VERSION=$(cat scripts/.version)
 DEB_FILE="sysdsafe_${VERSION}_amd64.deb"
 
-if [ ! -f "$DEB_FILE" ]; then
-    echo "Error: $DEB_FILE not found. Please run ./scripts/package_deb.sh first."
+if [[ ! -f "$DEB_FILE" ]]; then
+    echo "Error: $DEB_FILE not found. Please run ./scripts/package_deb.sh first." >&2
     exit 1
 fi
 
@@ -41,20 +41,17 @@ gpg -u "$GPG_KEY" --detach-sign --armor --output "${DEB_FILE}.sig" "$DEB_FILE"
 echo "4. Creating GitHub Release and Uploading Assets..."
 # Verify gh CLI is installed
 if ! command -v gh &> /dev/null; then
-    echo "Error: GitHub CLI (gh) is not installed or not in PATH."
-    echo "Please install it from https://cli.github.com/ and authenticate with 'gh auth login'"
+    echo "Error: GitHub CLI (gh) is not installed or not in PATH." >&2
+    echo "Please install it from https://cli.github.com/ and authenticate with 'gh auth login'" >&2
     exit 1
 fi
 
 # Check if it's a git repo
 if ! git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
-    echo "Error: This directory is not a git repository."
-    echo "Please initialize git, add your remote, commit, and push your changes before releasing."
+    echo "Error: This directory is not a git repository." >&2
+    echo "Please initialize git, add your remote, commit, and push your changes before releasing." >&2
     exit 1
 fi
-
-# Make sure we don't try to create a release tag that already exists, unless intended
-# Or let gh handle the error if it exists.
 
 gh release create "v$VERSION" \
     --title "SysdSafe v$VERSION" \

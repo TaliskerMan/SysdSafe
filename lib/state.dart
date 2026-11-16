@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Chuck Talk <cwtalk1@gmail.com>
+// Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
 // SysdSafe is free software: you can redistribute it and/or modify
@@ -107,12 +107,19 @@ class AppState extends ChangeNotifier {
     _saveTheme();
   }
 
+  static String _themeModeToString(ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.light:
+        return 'light';
+      case ThemeMode.dark:
+        return 'dark';
+      case ThemeMode.system:
+        return 'system';
+    }
+  }
+
   void _saveTheme() {
-    final modeStr = _themeMode == ThemeMode.light
-        ? 'light'
-        : _themeMode == ThemeMode.dark
-            ? 'dark'
-            : 'system';
+    final modeStr = _themeModeToString(_themeMode);
     DatabaseHelper.instance.saveSetting('theme_mode', modeStr).catchError((e) {
       LogService.error('Failed to save theme mode: $e');
     });

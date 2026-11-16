@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Chuck Talk <cwtalk1@gmail.com>
+// Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
 // SysdSafe is free software: you can redistribute it and/or modify
@@ -102,152 +102,116 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
     });
   }
 
-  /// Performs low-risk Tier 1 hardening changes automatically on the targeted systemd service.
-  ///
-  /// Safe steps are implemented to back up the current service definition to SQLite and
-  /// plain text at `~/sysdsafe_backups/` before utilizing `pkexec` to securely write
-  /// overriding configurations into `/etc/systemd/system/<service>.d/sysdsafe-tier1.conf`.
-  Future<void> _applyAutoFix(List<HardeningAdvice> tier1Advice) async {
-    final serviceName = widget.service.name;
+  void _showSnackBarIfMounted(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
 
-    // ShadowAgent Rule: Input Validation & Path Traversal Prevention
-    // Reject service names containing directory separators or parent paths so
-    // no arbitrary files can be targeted.
-    if (!Hardening.isSafeServiceName(serviceName)) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Error: Invalid service name format.')),
-        );
-      }
-      return;
-    }
-
-    // First, do no harm: never auto-harden services where even Tier 1 can
-    // lock users out (the UI hides the button too; this is the backstop, and
-    // the root helper enforces the same list).
-    if (Hardening.isProtectedService(serviceName)) {
-      LogService.warning('Auto-fix refused for protected service $serviceName');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '$serviceName is protected: auto-fix is disabled because it can lock you out.',
-            ),
-          ),
-        );
-      }
-      return;
-    }
-
-    final dirPath = '/etc/systemd/system/$serviceName.d';
-    final filePath = '$dirPath/sysdsafe-tier1.conf';
-
-    // Capture whether the unit is running now, so we can tell afterwards
-    // whether hardening degraded a previously-healthy service.
-    final wasActive = await _isServiceActive(serviceName);
-
-    setState(() => isLoading = true);
-
+  Future<bool> _captureAndSaveBackup(String serviceName) async {
     try {
-      // ShadowAgent Rule: Implement a reversible safety net for users
-      // Before applying any fix, we capture the exact current state of the service.
-      // Used '--' to prevent option injection if the service name starts with a hyphen.
       final catResult = await Process.run('systemctl', [
         'cat',
         '--',
         serviceName,
       ]);
-      if (catResult.exitCode == 0) {
-        final originalContent = catResult.stdout.toString();
-
-        LogService.info('Backing up $serviceName before auto-fix...');
-
-        // 1. Save to SQLite Database
-        await DatabaseHelper.instance.backupServiceState(
-          serviceName,
-          originalContent,
-        );
-
-        // 2. Save to Plain Text File for Live USB recovery
-        final backupDir = await sysdsafeBackupDir();
-        final backupFile = File('${backupDir.path}/$serviceName.backup');
-        await backupFile.writeAsString(originalContent);
-        LogService.info('Backup saved to ${backupFile.path}');
-      } else {
-        // ShadowAgent Rule: "First, do no harm"
-        // If the backup mechanism fails, abort the auto-fix process entirely.
-        // Continuing without a valid backup would put the system in an unrecoverable state.
+      if (catResult.exitCode != 0) {
         throw Exception(
           'Systemctl cat failed. Aborting auto-fix to ensure system safety.',
         );
       }
+
+      final originalContent = catResult.stdout.toString();
+      LogService.info('Backing up $serviceName before auto-fix...');
+
+      await DatabaseHelper.instance.backupServiceState(
+        serviceName,
+        originalContent,
+      );
+
+      final backupDir = await sysdsafeBackupDir();
+      final backupFile = File('${backupDir.path}/$serviceName.backup');
+      await backupFile.writeAsString(originalContent);
+      LogService.info('Backup saved to ${backupFile.path}');
+      return true;
     } catch (error) {
       LogService.error('Backup failed for $serviceName: $error');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Auto-Fix aborted due to backup failure: $error'),
-          ),
-        );
-      }
-      setState(() => isLoading = false);
-      return; // Do NOT proceed if backup fails
+      _showSnackBarIfMounted('Auto-Fix aborted due to backup failure: $error');
+      return false;
     }
+  }
 
-    // Build the drop-in body with REAL newlines so it is written byte-for-byte.
-    final fileContent = Hardening.buildDropInContent(tier1Advice);
-
-    // Only the Tier 1 allowlist may ever be written (the helper enforces the
-    // same rule; checking here gives a clear message instead of a helper error).
-    if (!Hardening.isAllowedTier1Content(fileContent)) {
-      LogService.error('Refusing drop-in with non-Tier-1 lines for $serviceName');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Auto-fix aborted: only Tier 1 settings can be applied automatically.'),
-          ),
-        );
-      }
-      setState(() => isLoading = false);
-      return;
-    }
-
+  Future<void> _executePrivilegedAutoFix({
+    required String serviceName,
+    required String dirPath,
+    required String filePath,
+    required String fileContent,
+    required bool wasActive,
+  }) async {
     try {
       final result = await _runPrivileged(
         helperArgs: ['apply', dirPath, filePath, serviceName, fileContent],
-        // Dev fallback: inline, injection-safe script. Uses printf '%s' (NOT
-        // '%b') so '%' specifiers and backslashes in the content are preserved.
         fallbackScript:
             r'mkdir -p "$1" && printf "%s" "$2" > "$3" && systemctl daemon-reload && systemctl try-restart -- "$4"',
         fallbackArgs: [dirPath, fileContent, filePath, serviceName],
       );
       if (result.exitCode == 0) {
         LogService.info('Auto-Fix applied successfully for $serviceName');
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Auto-Fix applied successfully! Backups saved.'),
-            ),
-          );
-        }
-        // P1-#4: close the safety loop — confirm the service is healthy, and
-        // proactively offer one-click revert if hardening degraded it.
+        _showSnackBarIfMounted('Auto-Fix applied successfully! Backups saved.');
         await _verifyHealthAndOfferRevert(serviceName, wasActive);
       } else {
         LogService.error('Auto-Fix failed for $serviceName: ${result.stderr}');
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('Failed: ${result.stderr}')));
-        }
+        _showSnackBarIfMounted('Failed: ${result.stderr}');
       }
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: $error')));
-      }
+      _showSnackBarIfMounted('Error: $error');
     }
+  }
+
+  /// Performs low-risk Tier 1 hardening changes automatically on the targeted systemd service.
+  Future<void> _applyAutoFix(List<HardeningAdvice> tier1Advice) async {
+    final serviceName = widget.service.name;
+
+    if (!Hardening.isSafeServiceName(serviceName)) {
+      _showSnackBarIfMounted('Error: Invalid service name format.');
+      return;
+    }
+
+    if (Hardening.isProtectedService(serviceName)) {
+      LogService.warning('Auto-fix refused for protected service $serviceName');
+      _showSnackBarIfMounted(
+        '$serviceName is protected: auto-fix is disabled because it can lock you out.',
+      );
+      return;
+    }
+
+    final fileContent = Hardening.buildDropInContent(tier1Advice);
+    if (!Hardening.isAllowedTier1Content(fileContent)) {
+      LogService.error('Refusing drop-in with non-Tier-1 lines for $serviceName');
+      _showSnackBarIfMounted(
+        'Auto-fix aborted: only Tier 1 settings can be applied automatically.',
+      );
+      return;
+    }
+
+    final dirPath = '/etc/systemd/system/$serviceName.d';
+    final filePath = '$dirPath/sysdsafe-tier1.conf';
+    final wasActive = await _isServiceActive(serviceName);
+
+    setState(() => isLoading = true);
+
+    final backedUp = await _captureAndSaveBackup(serviceName);
+    if (!backedUp) {
+      setState(() => isLoading = false);
+      return;
+    }
+
+    await _executePrivilegedAutoFix(
+      serviceName: serviceName,
+      dirPath: dirPath,
+      filePath: filePath,
+      fileContent: fileContent,
+      wasActive: wasActive,
+    );
     await _loadDetails();
   }
 
@@ -594,19 +558,210 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
     await _loadDetails();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final appState = Provider.of<AppState>(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    // Group vulnerabilities by Tier
+  Map<int, List<HardeningAdvice>> _groupAdviceByTier() {
     final tieredAdvice = <int, List<HardeningAdvice>>{1: [], 2: [], 3: []};
-
     for (final vuln in vulnerabilities) {
       final advice = RecommendationEngine.getAdvice(vuln.name);
       tieredAdvice[advice.tier]?.add(advice);
     }
+    return tieredAdvice;
+  }
 
+  Widget _buildSafetyWarningBanner(AppState appState, bool isDark) {
+    final fgColor = isDark ? Colors.white : Colors.amber[900];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Card(
+        color: isDark ? Colors.amber[900] : Colors.amber[100],
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.warning_amber_rounded, color: fgColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'SAFETY WARNING: First, do no harm.\nPlease make changes one at a time and restart your system to rescan before making several modifications at once. This ensures you do not accidentally lock yourself out of required functionality.',
+                  style: TextStyle(
+                    fontSize: appState.fontSizeBase,
+                    color: fgColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProtectedServiceCard(AppState appState, bool isDark) {
+    final borderColor = isDark ? Colors.redAccent : Colors.red;
+    final cardColor = isDark ? Colors.red[950] : Colors.red[50];
+    final iconColor = isDark ? Colors.redAccent : Colors.red[800];
+    final headingColor = isDark ? Colors.white : Colors.red[900];
+    final reasonColor = isDark ? Colors.red[100] : Colors.red[900];
+    final subColor = isDark ? Colors.grey[300] : Colors.red[800];
+
+    return Card(
+      elevation: 3,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: borderColor, width: 1.5),
+      ),
+      color: cardColor,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.gpp_bad, color: iconColor, size: 28),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'FIRST DO NO HARM — DO NOT MODIFY',
+                    style: TextStyle(
+                      fontSize: appState.fontSizeBase + 3,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                      color: headingColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              Hardening.getProtectionReason(widget.service.name),
+              style: TextStyle(
+                fontSize: appState.fontSizeBase + 1,
+                fontWeight: FontWeight.w600,
+                height: 1.4,
+                color: reasonColor,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'SysdSafe has permanently disabled auto-fix for this unit. Attempting to sandbox or modify directives on ${widget.service.name} will break essential host operations, prevent recovery, or lock you out of your system.',
+              style: TextStyle(
+                fontSize: appState.fontSizeBase,
+                fontStyle: FontStyle.italic,
+                height: 1.3,
+                color: subColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildManualInstructionsCard(AppState appState, bool isDark) {
+    return Card(
+      color: isDark ? Colors.grey[850] : Colors.blue[50],
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'How to Secure This Service',
+              style: TextStyle(
+                fontSize: appState.fontSizeBase + 4,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '1. Open terminal.\n'
+              '2. Run `sudo systemctl edit ${widget.service.name}`.\n'
+              '3. Answer the questions below and add the relevant snippets under [Service].\n'
+              '4. Save and close, then run `sudo systemctl restart ${widget.service.name}`.',
+              style: TextStyle(fontSize: appState.fontSizeBase),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildTier1Slivers(
+    List<HardeningAdvice> tier1List,
+    AppState appState,
+    bool isDark,
+    bool isDangerousService,
+  ) {
+    if (tier1List.isEmpty) return const [];
+    final totalTier1 = tier1List.length;
+    final totalPages = (totalTier1 / _pageSize).ceil();
+    final safePage = _tier1Page.clamp(0, totalPages > 0 ? totalPages - 1 : 0);
+    final pagedAdvice = tier1List
+        .skip(safePage * _pageSize)
+        .take(_pageSize)
+        .toList();
+
+    final header = isDangerousService
+        ? _buildTierHeader(
+            'Tier 1: Quick Wins (Low Risk) - AUTO-FIX DISABLED',
+            Colors.green,
+            appState,
+          )
+        : _buildTierHeaderWithActions(
+            'Tier 1: Quick Wins (Low Risk)',
+            Colors.green,
+            appState,
+            onAutoFix: () => _confirmAndApplyAutoFix(tier1List, appState),
+            onRevert: _revertAutoFix,
+          );
+
+    return [
+      header,
+      SliverToBoxAdapter(child: _buildPaginationBar(totalTier1, appState)),
+      SliverList(
+        delegate: SliverChildBuilderDelegate(
+          (context, index) => _buildAdviceCard(
+            pagedAdvice[index],
+            appState,
+            isDark,
+          ),
+          childCount: pagedAdvice.length,
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildSecondaryTierSlivers(
+    List<HardeningAdvice> adviceList,
+    String title,
+    Color color,
+    AppState appState,
+    bool isDark,
+  ) {
+    if (adviceList.isEmpty) return const [];
+    return [
+      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+      _buildTierHeader(title, color, appState),
+      SliverList(
+        delegate: SliverChildBuilderDelegate(
+          (context, index) => _buildAdviceCard(
+            adviceList[index],
+            appState,
+            isDark,
+          ),
+          childCount: adviceList.length,
+        ),
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = Provider.of<AppState>(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tieredAdvice = _groupAdviceByTier();
     final isDangerousService = Hardening.isProtectedService(
       widget.service.name,
     );
@@ -638,237 +793,39 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                 child: CustomScrollView(
                   controller: _scrollController,
                   slivers: [
-                  SliverToBoxAdapter(
-                    // ShadowAgent Rule: "First, do no harm".
-                    // Provide a persistent warning so users don't break their entire system at once.
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Card(
-                        color: isDark ? Colors.amber[900] : Colors.amber[100],
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.warning_amber_rounded,
-                                color: isDark
-                                    ? Colors.white
-                                    : Colors.amber[900],
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'SAFETY WARNING: First, do no harm.\nPlease make changes one at a time and restart your system to rescan before making several modifications at once. This ensures you do not accidentally lock yourself out of required functionality.',
-                                  style: TextStyle(
-                                    fontSize: appState.fontSizeBase,
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.amber[900],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: isDangerousService
-                        ? Card(
-                            elevation: 3,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              side: BorderSide(
-                                color: isDark ? Colors.redAccent : Colors.red,
-                                width: 1.5,
-                              ),
-                            ),
-                            color: isDark ? Colors.red[950] : Colors.red[50],
-                            child: Padding(
-                              padding: const EdgeInsets.all(18),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.gpp_bad,
-                                        color: isDark
-                                            ? Colors.redAccent
-                                            : Colors.red[800],
-                                        size: 28,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(
-                                          'FIRST DO NO HARM — DO NOT MODIFY',
-                                          style: TextStyle(
-                                            fontSize: appState.fontSizeBase + 3,
-                                            fontWeight: FontWeight.bold,
-                                            letterSpacing: 0.5,
-                                            color: isDark
-                                                ? Colors.white
-                                                : Colors.red[900],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    Hardening.getProtectionReason(
-                                      widget.service.name,
-                                    ),
-                                    style: TextStyle(
-                                      fontSize: appState.fontSizeBase + 1,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.4,
-                                      color: isDark
-                                          ? Colors.red[100]
-                                          : Colors.red[900],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    'SysdSafe has permanently disabled auto-fix for this unit. Attempting to sandbox or modify directives on ${widget.service.name} will break essential host operations, prevent recovery, or lock you out of your system.',
-                                    style: TextStyle(
-                                      fontSize: appState.fontSizeBase,
-                                      fontStyle: FontStyle.italic,
-                                      height: 1.3,
-                                      color: isDark
-                                          ? Colors.grey[300]
-                                          : Colors.red[800],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        : Card(
-                            color: isDark ? Colors.grey[850] : Colors.blue[50],
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'How to Secure This Service',
-                                    style: TextStyle(
-                                      fontSize: appState.fontSizeBase + 4,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    '1. Open terminal.\n'
-                                    '2. Run `sudo systemctl edit ${widget.service.name}`.\n'
-                                    '3. Answer the questions below and add the relevant snippets under [Service].\n'
-                                    '4. Save and close, then run `sudo systemctl restart ${widget.service.name}`.',
-                                    style: TextStyle(
-                                      fontSize: appState.fontSizeBase,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-                  // Tier 1
-                  if (tieredAdvice[1]!.isNotEmpty) ...[
-                    if (isDangerousService)
-                      _buildTierHeader(
-                        'Tier 1: Quick Wins (Low Risk) - AUTO-FIX DISABLED',
-                        Colors.green,
-                        appState,
-                      )
-                    else
-                      _buildTierHeaderWithActions(
-                        'Tier 1: Quick Wins (Low Risk)',
-                        Colors.green,
-                        appState,
-                        onAutoFix:
-                            () => _confirmAndApplyAutoFix(
-                              tieredAdvice[1]!,
-                              appState,
-                            ),
-                        onRevert: _revertAutoFix,
-                      ),
                     SliverToBoxAdapter(
-                      child: _buildPaginationBar(
-                        tieredAdvice[1]!.length,
-                        appState,
-                      ),
+                      child: _buildSafetyWarningBanner(appState, isDark),
                     ),
-                    SliverList(
-                      delegate: SliverChildBuilderDelegate((context, index) {
-                        final totalTier1 = tieredAdvice[1]!.length;
-                        final totalPages = (totalTier1 / _pageSize).ceil();
-                        final safePage = _tier1Page.clamp(
-                          0,
-                          totalPages > 0 ? totalPages - 1 : 0,
-                        );
-                        final pagedAdvice =
-                            tieredAdvice[1]!
-                                .skip(safePage * _pageSize)
-                                .take(_pageSize)
-                                .toList();
-                        if (index >= pagedAdvice.length) return null;
-                        return _buildAdviceCard(
-                          pagedAdvice[index],
-                          appState,
-                          isDark,
-                        );
-                      }, childCount: (tieredAdvice[1]!.length - (_tier1Page * _pageSize)).clamp(0, _pageSize)),
+                    SliverToBoxAdapter(
+                      child: isDangerousService
+                          ? _buildProtectedServiceCard(appState, isDark)
+                          : _buildManualInstructionsCard(appState, isDark),
                     ),
-                  ],
-
-                  // Tier 2
-                  if (tieredAdvice[2]!.isNotEmpty) ...[
                     const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                    _buildTierHeader(
+                    ..._buildTier1Slivers(
+                      tieredAdvice[1]!,
+                      appState,
+                      isDark,
+                      isDangerousService,
+                    ),
+                    ..._buildSecondaryTierSlivers(
+                      tieredAdvice[2]!,
                       'Tier 2: Contextual Hardening (Medium Risk)',
                       Colors.orange,
                       appState,
+                      isDark,
                     ),
-                    SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) => _buildAdviceCard(
-                          tieredAdvice[2]![index],
-                          appState,
-                          isDark,
-                        ),
-                        childCount: tieredAdvice[2]!.length,
-                      ),
-                    ),
-                  ],
-
-                  // Tier 3
-                  if (tieredAdvice[3]!.isNotEmpty) ...[
-                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                    _buildTierHeader(
+                    ..._buildSecondaryTierSlivers(
+                      tieredAdvice[3]!,
                       'Tier 3: Advanced Isolation (High Risk)',
                       Colors.redAccent,
                       appState,
-                    ),
-                    SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) => _buildAdviceCard(
-                          tieredAdvice[3]![index],
-                          appState,
-                          isDark,
-                        ),
-                        childCount: tieredAdvice[3]!.length,
-                      ),
+                      isDark,
                     ),
                   ],
-                ],
+                ),
               ),
             ),
-          ),
     );
   }
 

@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Chuck Talk <cwtalk1@gmail.com>
+// Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
 // SysdSafe is free software: you can redistribute it and/or modify
@@ -77,6 +77,7 @@ class DatabaseHelper {
   /// Singleton instance of the [DatabaseHelper].
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
+  static const String _kWhereServiceName = 'service_name = ?';
 
   /// Retrieve the SQLite [Database] instance, initializing it if necessary.
   Future<Database> get database async {
@@ -285,7 +286,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
     // Check if backup already exists
     final maps = await db.query(
       'backups',
-      where: 'service_name = ?',
+      where: _kWhereServiceName,
       whereArgs: [serviceName],
     );
 
@@ -294,7 +295,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
       await db.update(
         'backups',
         {'original_content': content, 'timestamp': timestamp},
-        where: 'service_name = ?',
+        where: _kWhereServiceName,
         whereArgs: [serviceName],
       );
     } else {
@@ -313,7 +314,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
     final db = await instance.database;
     final maps = await db.query(
       'backups',
-      where: 'service_name = ?',
+      where: _kWhereServiceName,
       whereArgs: [serviceName],
     );
 
@@ -351,7 +352,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
     final db = await instance.database;
     await db.delete(
       'backups',
-      where: 'service_name = ?',
+      where: _kWhereServiceName,
       whereArgs: [serviceName],
     );
   }

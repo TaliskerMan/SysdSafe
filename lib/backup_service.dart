@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Chuck Talk <cwtalk1@gmail.com>
+// Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
 // SysdSafe is free software: you can redistribute it and/or modify
@@ -103,6 +103,12 @@ class BackupService {
   /// Standard path for systemd system drop-in directory.
   static const String kSystemdSystemDir = '/etc/systemd/system';
 
+  /// Standard drop-in filename written by SysdSafe.
+  static const String _kDropInFileName = 'sysdsafe-tier1.conf';
+
+  /// File suffix for plain-text backups.
+  static const String _kBackupSuffix = '.backup';
+
   /// Largest backup text file read from disk (a unit definition is a few KB).
   static const int _maxBackupFileBytes = 1024 * 1024;
 
@@ -115,33 +121,33 @@ class BackupService {
   /// Finds the plain-text backup for [serviceName] in any known folder.
   Future<String?> _findBackupFile(String serviceName, List<Directory> dirs) async {
     for (final dir in dirs) {
-      final file = File(p.join(dir.path, '$serviceName.backup'));
+      final file = File(p.join(dir.path, '$serviceName$_kBackupSuffix'));
       if (await file.exists()) return file.path;
     }
     return null;
   }
 
-  /// Discovers and loads all backup records, cross-referencing SQLite, plain
-  /// text backup files (current and legacy folders), and live
-  /// `/etc/systemd/system` overrides. Read-only: backup files are displayed,
-  /// never applied.
-  Future<List<BackupStatusItem>> loadBackups() async {
-    final dbBackups = await DatabaseHelper.instance.getAllBackups();
-    final items = <String, BackupStatusItem>{};
-    final backupDirs = await _backupDirs();
+  Future<({bool exists, String? content})> _readDropInState(String serviceName) async {
+    final dropInFile = File('$kSystemdSystemDir/$serviceName.d/$_kDropInFileName');
+    final hasDropIn = await dropInFile.exists();
+    if (!hasDropIn) {
+      return (exists: false, content: null);
+    }
+    try {
+      return (exists: true, content: await dropInFile.readAsString());
+    } catch (_) {
+      return (exists: true, content: null);
+    }
+  }
 
-    // 1. Process SQLite backups
+  Future<void> _loadSqliteBackups(
+    List<Directory> backupDirs,
+    Map<String, BackupStatusItem> items,
+  ) async {
+    final dbBackups = await DatabaseHelper.instance.getAllBackups();
     for (final b in dbBackups) {
       final serviceName = b.serviceName;
-      final dropInFile = File('$kSystemdSystemDir/$serviceName.d/sysdsafe-tier1.conf');
-      final hasDropIn = await dropInFile.exists();
-      String? dropInContent;
-      if (hasDropIn) {
-        try {
-          dropInContent = await dropInFile.readAsString();
-        } catch (_) {}
-      }
-
+      final dropIn = await _readDropInState(serviceName);
       final backupFilePath = await _findBackupFile(serviceName, backupDirs);
 
       items[serviceName] = BackupStatusItem(
@@ -149,103 +155,122 @@ class BackupService {
         serviceName: serviceName,
         originalContent: b.originalContent,
         timestamp: b.timestamp,
-        isOverrideActive: hasDropIn,
-        dropInContent: dropInContent,
+        isOverrideActive: dropIn.exists,
+        dropInContent: dropIn.content,
         backupFilePath: backupFilePath,
       );
     }
+  }
 
-    // 2. Discover plain-text backups not yet in the database, in the current
-    //    backup folder and in pre-1.0.12 ~/sysdsafe_backups folders.
+  Future<void> _importPlainTextBackupFile(
+    File entry,
+    Map<String, BackupStatusItem> items,
+  ) async {
+    final fileName = p.basename(entry.path);
+    if (!fileName.endsWith(_kBackupSuffix)) return;
+
+    final serviceName = fileName.substring(0, fileName.length - _kBackupSuffix.length);
+    if (items.containsKey(serviceName) || !Hardening.isSafeServiceName(serviceName)) {
+      return;
+    }
+    if (await entry.length() > _maxBackupFileBytes) {
+      return;
+    }
+
+    final content = await entry.readAsString();
+    final stat = await entry.stat();
+    final ts = stat.modified.toIso8601String();
+
+    await DatabaseHelper.instance.backupServiceState(serviceName, content);
+    final dropIn = await _readDropInState(serviceName);
+
+    items[serviceName] = BackupStatusItem(
+      id: -1,
+      serviceName: serviceName,
+      originalContent: content,
+      timestamp: ts,
+      isOverrideActive: dropIn.exists,
+      dropInContent: dropIn.content,
+      backupFilePath: entry.path,
+    );
+  }
+
+  Future<void> _discoverPlainTextBackups(
+    List<Directory> backupDirs,
+    Map<String, BackupStatusItem> items,
+  ) async {
     for (final backupDir in backupDirs) {
       try {
-        if (await backupDir.exists()) {
-          final entries = backupDir.listSync();
-          for (final entry in entries) {
-            if (entry is File && entry.path.endsWith('.backup')) {
-              final fileName = p.basename(entry.path);
-              final serviceName = fileName.substring(0, fileName.length - '.backup'.length);
-
-              if (!items.containsKey(serviceName) &&
-                  Hardening.isSafeServiceName(serviceName) &&
-                  await entry.length() <= _maxBackupFileBytes) {
-                final content = await entry.readAsString();
-                final stat = await entry.stat();
-                final ts = stat.modified.toIso8601String();
-
-                // Auto-sync into SQLite to maintain database consistency
-                await DatabaseHelper.instance.backupServiceState(serviceName, content);
-
-                final dropInFile = File('$kSystemdSystemDir/$serviceName.d/sysdsafe-tier1.conf');
-                final hasDropIn = await dropInFile.exists();
-                String? dropInContent;
-                if (hasDropIn) {
-                  try {
-                    dropInContent = await dropInFile.readAsString();
-                  } catch (_) {}
-                }
-
-                items[serviceName] = BackupStatusItem(
-                  id: -1,
-                  serviceName: serviceName,
-                  originalContent: content,
-                  timestamp: ts,
-                  isOverrideActive: hasDropIn,
-                  dropInContent: dropInContent,
-                  backupFilePath: entry.path,
-                );
-              }
-            }
-          }
+        if (!await backupDir.exists()) continue;
+        for (final entry in backupDir.listSync().whereType<File>()) {
+          await _importPlainTextBackupFile(entry, items);
         }
       } catch (e) {
         LogService.error('Error scanning backup directory ${backupDir.path}: $e');
       }
     }
+  }
 
-    // 3. Discover any active sysdsafe-tier1.conf drop-ins on the system
+  Future<void> _inspectDropInDirectory(
+    Directory entry,
+    Map<String, BackupStatusItem> items,
+  ) async {
+    if (!entry.path.endsWith('.d')) return;
+    final dropIn = File(p.join(entry.path, _kDropInFileName));
+    if (!await dropIn.exists()) return;
+
+    final dirName = p.basename(entry.path);
+    final serviceName = dirName.substring(0, dirName.length - 2);
+    if (items.containsKey(serviceName) || !Hardening.isSafeServiceName(serviceName)) {
+      return;
+    }
+
+    String? dropInContent;
+    try {
+      dropInContent = await dropIn.readAsString();
+    } catch (_) {}
+
+    items[serviceName] = BackupStatusItem(
+      id: -1,
+      serviceName: serviceName,
+      originalContent: '# Active drop-in found without prior backup snapshot.',
+      timestamp: DateTime.now().toIso8601String(),
+      isOverrideActive: true,
+      dropInContent: dropInContent,
+    );
+  }
+
+  Future<void> _discoverActiveDropIns(Map<String, BackupStatusItem> items) async {
     try {
       final sysDir = Directory(kSystemdSystemDir);
-      if (await sysDir.exists()) {
-        final entries = sysDir.listSync();
-        for (final entry in entries) {
-          if (entry is Directory && entry.path.endsWith('.d')) {
-            final dropIn = File(p.join(entry.path, 'sysdsafe-tier1.conf'));
-            if (await dropIn.exists()) {
-              final dirName = p.basename(entry.path);
-              final serviceName = dirName.substring(0, dirName.length - 2);
-
-              if (!items.containsKey(serviceName) && Hardening.isSafeServiceName(serviceName)) {
-                String? dropInContent;
-                try {
-                  dropInContent = await dropIn.readAsString();
-                } catch (_) {}
-
-                items[serviceName] = BackupStatusItem(
-                  id: -1,
-                  serviceName: serviceName,
-                  originalContent: '# Active drop-in found without prior backup snapshot.',
-                  timestamp: DateTime.now().toIso8601String(),
-                  isOverrideActive: true,
-                  dropInContent: dropInContent,
-                );
-              }
-            }
-          }
-        }
+      if (!await sysDir.exists()) return;
+      for (final entry in sysDir.listSync().whereType<Directory>()) {
+        await _inspectDropInDirectory(entry, items);
       }
     } catch (e) {
       LogService.error('Error scanning systemd drop-in directories: $e');
     }
+  }
 
-    final resultList = items.values.toList();
-    // Sort: Active modifications first, then newest timestamp first
-    resultList.sort((a, b) {
-      if (a.isOverrideActive != b.isOverrideActive) {
-        return a.isOverrideActive ? -1 : 1;
-      }
-      return b.timestamp.compareTo(a.timestamp);
-    });
+  /// Discovers and loads all backup records, cross-referencing SQLite, plain
+  /// text backup files (current and legacy folders), and live
+  /// `/etc/systemd/system` overrides. Read-only: backup files are displayed,
+  /// never applied.
+  Future<List<BackupStatusItem>> loadBackups() async {
+    final items = <String, BackupStatusItem>{};
+    final backupDirs = await _backupDirs();
+
+    await _loadSqliteBackups(backupDirs, items);
+    await _discoverPlainTextBackups(backupDirs, items);
+    await _discoverActiveDropIns(items);
+
+    final resultList = items.values.toList()
+      ..sort((a, b) {
+        if (a.isOverrideActive != b.isOverrideActive) {
+          return a.isOverrideActive ? -1 : 1;
+        }
+        return b.timestamp.compareTo(a.timestamp);
+      });
 
     return resultList;
   }
@@ -262,7 +287,7 @@ class BackupService {
       );
     }
 
-    final filePath = '$kSystemdSystemDir/$serviceName.d/sysdsafe-tier1.conf';
+    final filePath = '$kSystemdSystemDir/$serviceName.d/$_kDropInFileName';
     final isRoot = Platform.isLinux &&
         Process.runSync('id', ['-u']).stdout.toString().trim() == '0';
 
@@ -300,7 +325,6 @@ class BackupService {
       if (result.exitCode == 0) {
         LogService.info('Successfully reverted SysdSafe changes for $serviceName');
 
-        // Check if service is active after reload
         var isHealthy = true;
         try {
           final healthCheck = await _commandRunner('systemctl', ['is-active', '--', serviceName]);

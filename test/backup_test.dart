@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Chuck Talk <cwtalk1@gmail.com>
+// Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
 // SysdSafe is free software: you can redistribute it and/or modify
@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sysdsafe/backup_service.dart';
 import 'package:sysdsafe/database.dart';
+import 'package:sysdsafe/paths.dart';
 import 'package:sysdsafe/state.dart';
 import 'package:sysdsafe/ui/backups.dart';
 
@@ -136,6 +137,31 @@ void main() {
       final result = await service.restoreService('nginx.service');
       expect(result.success, isFalse);
       expect(result.message, contains('Restore failed: Permission denied'));
+    });
+
+    test('loadBackups and deleteBackup cross-reference SQLite and disk files', () async {
+      final dbHelper = DatabaseHelper.instance;
+      await dbHelper.backupServiceState(
+        'cron.service',
+        '[Service]\nExecStart=/usr/sbin/cron\n',
+      );
+
+      final backupDir = await sysdsafeBackupDir();
+      final plainBackup = File('${backupDir.path}/avahi-daemon.service.backup');
+      await plainBackup.writeAsString('[Service]\nExecStart=/usr/sbin/avahi-daemon\n');
+
+      final service = BackupService();
+      final items = await service.loadBackups();
+      expect(items.any((i) => i.serviceName == 'cron.service'), isTrue);
+      expect(items.any((i) => i.serviceName == 'avahi-daemon.service'), isTrue);
+
+      final cronItem = items.firstWhere((i) => i.serviceName == 'cron.service');
+      await service.deleteBackup(cronItem);
+      expect(await dbHelper.getServiceBackup('cron.service'), isNull);
+
+      final avahiItem = items.firstWhere((i) => i.serviceName == 'avahi-daemon.service');
+      await service.deleteBackup(avahiItem);
+      expect(await plainBackup.exists(), isFalse);
     });
   });
 

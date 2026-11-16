@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Chuck Talk <cwtalk1@gmail.com>
+// Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
 // SysdSafe is free software: you can redistribute it and/or modify
@@ -50,10 +50,10 @@ class AboutScreen extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    // CP-AutoIncrement (106) & CP-ChangeComments (107): Display current release v1.0.15
+                    // CP-AutoIncrement (106) & CP-ChangeComments (107): Display current release v1.0.16
                     Chip(
                       label: Text(
-                        'v1.0.15',
+                        'v1.0.16',
                         style: TextStyle(
                           fontSize: appState.fontSizeBase - 1,
                           fontWeight: FontWeight.bold,
