@@ -50,10 +50,10 @@ class AboutScreen extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    // CP-AutoIncrement (106) & CP-ChangeComments (107): Display current release v1.0.16
+                    // CP-AutoIncrement (106) & CP-ChangeComments (2026-11-27): Display current release v1.0.17
                     Chip(
                       label: Text(
-                        'v1.0.16',
+                        'v1.0.17',
                         style: TextStyle(
                           fontSize: appState.fontSizeBase - 1,
                           fontWeight: FontWeight.bold,

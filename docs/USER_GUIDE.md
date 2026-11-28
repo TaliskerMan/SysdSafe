@@ -49,12 +49,13 @@ Open a service to see each directive systemd reports as **unset**, sorted into t
 SysdSafe is distributed as a Debian package with a detached GPG signature.
 
 ```bash
-# Verify the package
-gpg --import pubkey.asc
-gpg --verify sysdsafe_<version>_amd64.deb.sig sysdsafe_<version>_amd64.deb
+# Verify SHA-512 checksum and GPG signature
+sha512sum -c sysdsafe_1.0.17_amd64.deb.sha512
+gpg --import chuck_pubkey.asc
+gpg --verify sysdsafe_1.0.17_amd64.deb.asc sysdsafe_1.0.17_amd64.deb
 
 # Install (pulls in pandoc and the other dependencies)
-sudo apt install ./sysdsafe_<version>_amd64.deb
+sudo apt install ./sysdsafe_1.0.17_amd64.deb
 ```
 
 On first launch, SysdSafe builds its directive reference from your system's man pages with `pandoc`.
@@ -167,14 +168,15 @@ The interface uses the system's Noto Sans font (package `fonts-noto-core`) or fa
 - `/usr/lib/sysdsafe/sysdsafe-helper` — the root helper (root:root, 0755)
 - `/usr/share/polkit-1/actions/online.nordheim.sysdsafe.policy` — the two polkit actions
 
-`scripts/publish_release.sh` writes a SHA-512 checksum, exports the public key (`pubkey.asc`), makes a detached GPG signature with key `1779CD0F50DBB64C187908264863C73517D810F8`, and publishes the release on GitHub.
+`build.sh` compiles the Flutter Linux release, runs `scripts/package_deb.sh`, generates a CycloneDX SBOM and SHA-512/SHA-256 checksums, exports the public key (`chuck_pubkey.asc` / `pubkey.asc`), signs the package with maintainer key `Chuck Talk <chuck@nordheim.online>` (`D60BA098CDA22A20BD8BB6834E99214B22CFEE40`), and stages the release in `~/NOBuilds/`.
 
 ### Release deliverables
 
-- `sysdsafe_<version>_amd64.deb`
-- `sysdsafe_<version>_amd64.deb.sig` (detached signature)
-- `sysdsafe_<version>_amd64.deb.sha512`
-- `pubkey.asc`
+- `sysdsafe_1.0.17_amd64.deb`
+- `sysdsafe_1.0.17_amd64.deb.asc` and `.deb.sig` (detached GPG signatures)
+- `sysdsafe_1.0.17_amd64.deb.sha512` and `.deb.sha256`
+- `chuck_pubkey.asc` / `pubkey.asc`
+- `SysdSafe_User_Guide.pdf`, `SBOM-Linux.json`, and `security_report.md`
 
 ---
 

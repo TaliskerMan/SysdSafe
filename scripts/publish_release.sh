@@ -3,8 +3,8 @@ set -euo pipefail
 
 echo "=== SysdSafe Release Publisher ==="
 
-# Define the GPG Key
-GPG_KEY="1779CD0F50DBB64C187908264863C73517D810F8"
+# Define the GPG Key (CP-ChangeComments: standardized on chuck@nordheim.online per L-DEB-Packaging)
+GPG_KEY="chuck@nordheim.online"
 
 # Ensure we are in the correct directory (sysdsafe root)
 if [[ ! -d "scripts" ]]; then

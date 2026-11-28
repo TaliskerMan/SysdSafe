@@ -1,62 +1,29 @@
-# SysdSafe Security & Quality Scan Report
+# SysdSafe Security & Quality Audit Report — v1.0.17
 
-**Application:** SysdSafe v1.0.15  
-**Date:** October 23, 2026  
-**Tools:** Flutter Test/Analyzer, Semgrep CLI 1.178.0, OSV-Scanner 1.9.2, Syft 1.54.0, Grype 0.120.0, GPG v2.4.4  
-**Auditor:** Antigravity AI  
-**Repository:** `/home/freecode/antigrav/SysdSafe`  
-**Target Platform:** Linux (amd64 / x86_64)
+**Date:** November 27, 2026  
+**Application:** SysdSafe (`v1.0.17` / `sysdsafe_1.0.17_amd64.deb`)  
+**Tools:** Snyk CLI (`v1.1309.0`), SonarQube Cloud (`TaliskerMan_SysdSafe`), Flutter Analyzer & Test (`3.50.1`), Syft (`1.54.0`), Grype, Trivy, OSV-Scanner, ShellCheck  
+**Repository:** `TaliskerMan/SysdSafe`
 
 ---
 
-## Executive Summary
+## 1. Executive Summary
 
-A comprehensive multi-scanner security audit and quality gate check was conducted for the official Linux release of SysdSafe v1.0.15 per the Nordheim Online development standards (`~/sarules`).
+A multi-scanner security and quality audit was conducted on **SysdSafe v1.0.17** per the Nordheim Online development standards (`~/sarules`).
 
 | Gate / Audit Layer | Tool | Result | Details |
 |---|---|---|---|
-| **Unit & Integration Tests** | Flutter Test Runner | ✅ PASS | 31/31 tests passing (100% success) |
-| **Static Code Analysis** | Dart Analyzer (Very Good Analysis) | ✅ PASS | 0 errors, 0 warnings, 0 lints |
-| **SAST (Code Security)** | Semgrep CLI 1.178.0 | ✅ PASS | 0 findings across 21 files (47 rules) |
-| **Dependency Vulnerabilities** | OSV-Scanner 1.9.2 | ✅ PASS | 0 vulnerabilities found in `pubspec.lock` (71 packages) |
-| **SBOM & Supply Chain** | Syft 1.54.0 + Grype 0.120.0 | ✅ PASS | CycloneDX JSON SBOM generated (`Audit/SBOM-Linux.json`); runtime clean |
-| **Cryptographic Signatures** | GPG v2.4.4 | ✅ PASS | Detached signature verified (`chuck@nordheim.online`, Key ID `D60BA098CDA22A20BD8BB6834E99214B22CFEE40`) |
-| **Integrity Hashes** | SHA-256 & SHA-512 | ✅ PASS | Single & multi-file checksums computed and verified |
+| **Snyk Code (SAST)** | `snyk code test` (`taliskerman`) | ✅ PASS | `0` Snyk Code issues across Dart, HTML/JS, JavaScript ESM, and Shell |
+| **SonarQube Cloud Quality Gate** | `TaliskerMan_SysdSafe` (`main`) | ✅ PASS | Quality Gate `OK` (`0` Bugs, `0` Vulnerabilities, `0` Security Hotspots, `0` Code Smells) |
+| **Flutter Static Analysis & Tests** | `flutter analyze` + `flutter test` | ✅ PASS | `0` analyzer issues, `34 / 34` unit & widget tests passed |
+| **Shell & Guide Static Analysis** | `shellcheck` + `bash -n` + `node --check` | ✅ PASS | `0` warnings across `build.sh`, `scripts/package_deb.sh`, `scripts/publish_release.sh`, `linux/packaging/sysdsafe-helper`, and `docs/guide/build_guide.js` |
+| **Supply Chain & Secrets (`CP-SBOM`)** | `syft`, `grype`, `osv-scanner`, `trivy` | ✅ PASS | Path-sanitized CycloneDX SBOM (`Audit/SBOM-Linux.json`); `0` vulnerabilities (`flutter: ">=3.41.0"` floor enforced), `0` secrets |
 
 ---
 
-## Detailed Audit Results
+## 2. Security Safeguards & Privilege Architecture
 
-### 1. Test Suite & Static Analysis
-- **Test execution:** `flutter test`
-  - Results: 31 passed, 0 failed.
-  - Coverage includes: `Hardening.isSafeServiceName`, `Hardening.isProtectedService`, root helper parity test (`PROTECTED_UNITS` sync), Tier 1 content allowlisting, backup logic & restoration, app state & theme cycling, LegalScreen, and AboutScreen v1.0.15 chip rendering.
-- **Dart Analyzer:** `flutter analyze`
-  - Result: Clean. No issues found.
-
-### 2. Semgrep SAST
-- **Command:** `semgrep scan --config auto lib/`
-- **Scanned Targets:** 21 Dart files under `lib/`
-- **Findings:** 0 blocking, 0 non-blocking (100% clean).
-- **Assessment:** No command injections, privilege escalation leaks, path traversals, or sensitive data exposure in client application logic.
-
-### 3. Open Source Vulnerability Scanning (OSV-Scanner)
-- **Command:** `osv-scanner --lockfile pubspec.lock`
-- **Packages Scanned:** 71 packages.
-- **Findings:** 0 known vulnerabilities.
-
-### 4. SBOM & Container/Binary Vulnerability Analysis (Syft & Grype)
-- **SBOM:** Generated standard CycloneDX v1.5 JSON SBOM (`Audit/SBOM-Linux.json` and `Audit/sbom.json`).
-- **Grype Scan:** Scanned CycloneDX SBOM with Grype.
-  - Zero application runtime or dependency vulnerabilities detected.
-
-### 5. Packaging & Cryptographic Integrity
-- **Package:** `sysdsafe_1.0.15_amd64.deb`
-- **Signing Key:** Chuck Talk <chuck@nordheim.online>
-  - Primary Key Fingerprint: `72C1A71BA5D796DE23A3E8295898C8A6052E771D`
-  - Signing Subkey: `D60BA098CDA22A20BD8BB6834E99214B22CFEE40`
-  - Signatures: Detached ASCII-armored (`.asc`) and binary detached (`.sig`).
-- **Checksums:**
-  - `sysdsafe_1.0.15_amd64.deb.sha512`
-  - `sysdsafe_1.0.15_amd64.deb.sha256`
-  - Multi-file manifests `SHA512SUMS` and `SHA256SUMS`.
+- **Polkit Elevation & Narrow Root Helper:** SysdSafe authenticates via `pkexec` (`online.nordheim.sysdsafe.gui`), automatically revokes its temporary `xhost +SI:localuser:root` display grant on exit/signal, writes/removes `/etc/systemd/system/<unit>.d/sysdsafe-tier1.conf` strictly via `/usr/lib/sysdsafe/sysdsafe-helper` (accepting only `[Service]` + the 5 Tier 1 directives), and opens external URLs/email drafts as the unprivileged desktop user (`runuser` + `xdg-open`).
+- **"First, Do No Harm" Protected Services Parity:** Both `lib/hardening.dart` and `sysdsafe-helper` permanently block Tier 1 auto-fixes on critical login, SSH/remote-admin, systemd/D-Bus/polkit/cron, networking, printing, hardware/power, OS-transition, and container units (enforced by automated parity unit tests).
+- **Atomic Backup, Health Checks & Hardened Logs (`CP-Logging`):** Original unit definitions are backed up to `/var/lib/sysdsafe/` before any change; immediate + 20-second health checks offer one-click rollback; and `/var/lib/sysdsafe/app.log` enforces `0600` permissions, 5 MiB rotation, and CR/LF sanitization.
+- **Cryptographic Packaging (`L-DEB-Packaging`, `L-Release`):** `sysdsafe_1.0.17_amd64.deb` is built rootlessly (`dpkg-deb --root-owner-group`), signed with `Chuck Talk <chuck@nordheim.online>` (`D60BA098CDA22A20BD8BB6834E99214B22CFEE40`), hashed with SHA-512/SHA-256, and archived in `~/NOBuilds/SysdSafe-11-27-2026-1.0.17/`.

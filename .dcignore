@@ -4,3 +4,7 @@ build/
 linux/flutter/
 preso/
 *.pdf
+artifacts/
+test/
+node_modules/
+docs/guide/node_modules/

@@ -1,4 +1,4 @@
-# SysdSafe (v1.0.15)
+# SysdSafe (v1.0.17)
 
 SysdSafe is a graphical tool for auditing and hardening systemd services on Debian- and Ubuntu-based Linux. It reads systemd's own security audit (`systemd-analyze security`), explains each missing protection in plain language, and can apply a small set of low-risk settings for you as a separate, reversible drop-in file.
 
@@ -24,19 +24,31 @@ SysdSafe is a graphical tool for auditing and hardening systemd services on Debi
 
 - **SysdSafe runs as root.** It relaunches itself through `pkexec` and asks for an administrator password. Use it on machines you administer.
 - **Low risk is not no risk.** Health checks only see whether a service keeps running, not whether every feature works. Change one service at a time and test it.
-- Logs, the database and plain-text backups are kept in **`/var/lib/sysdsafe/`** (root only). Backups made by earlier versions in `~/sysdsafe_backups/` still appear in the Backups tab.
+- Logs (`0600` owner-only, 5 MiB rotated, CR/LF-sanitized `app.log`), the database and plain-text backups are kept in **`/var/lib/sysdsafe/`** (root only). Backups made by earlier versions in `~/sysdsafe_backups/` still appear in the Backups tab.
 - Links (About, audit report, Email Support) open in your own desktop session, never as root.
+
+## Installation
+
+Download `sysdsafe_1.0.17_amd64.deb`, `sysdsafe_1.0.17_amd64.deb.sha512`, `sysdsafe_1.0.17_amd64.deb.asc`, and `chuck_pubkey.asc` from [GitHub Releases](https://github.com/TaliskerMan/SysdSafe/releases/latest):
+
+```bash
+sha512sum -c sysdsafe_1.0.17_amd64.deb.sha512
+gpg --import chuck_pubkey.asc
+gpg --verify sysdsafe_1.0.17_amd64.deb.asc sysdsafe_1.0.17_amd64.deb
+sudo apt install ./sysdsafe_1.0.17_amd64.deb
+```
 
 ## Documentation
 
-Installation, the privilege model, recovery steps and the full safeguard list are in the [User Guide](docs/USER_GUIDE.md).
+Installation, the privilege model, recovery steps and the full safeguard list are in the [User Guide](docs/USER_GUIDE.md) and [SysdSafe_User_Guide.pdf](docs/SysdSafe_User_Guide.pdf).
 
 ## Support
 
 The **Logs** tab has an **Email Support** button (support@nordheim.online). To report a security problem, see [SECURITY.md](SECURITY.md).
 
-## License
+## Author & License
 
+Copyright © 2026 Chuck Talk (`chuck@nordheim.online`), [Nordheim Online, LLC](https://nordheim.online).  
 This project is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0). See the [LICENSE](LICENSE) file for the full text. It comes with no warranty.
 
 Source code: https://github.com/TaliskerMan/SysdSafe

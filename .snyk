@@ -7,3 +7,6 @@ exclude:
     - .dart_tool/**
     - linux/flutter/**
     - preso/**
+    - artifacts/**
+    - test/**
+    - "**/node_modules/**"

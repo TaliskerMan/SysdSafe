@@ -30,3 +30,9 @@
   - [x] Run `./build.sh` to package DEB, sign with GPG, generate CycloneDX SBOM, and stage to `~/NOBuilds/`
   - [x] Run security scans (Semgrep, OSV-Scanner, Grype) and compile security audit report
   - [x] Tag v1.0.15, push to GitHub, and create official public release with verified artifacts
+- Release v1.0.17 (2026-11-27):
+  - [x] Audit `TaliskerMan/SysdSafe` repository, `~/sarules`, GitHub docs (`README.md`, `USER_GUIDE.md`, `SysdSafe_User_Guide.md`), and live `https://nordheim.online/sysdsafe/` (`Page 589`).
+  - [x] Auto-increment version to `1.0.17` across `pubspec.yaml`, `scripts/.version`, `lib/main.dart`, `lib/ui/about.dart`, `test/widget_test.dart`, `sonar-project.properties`, `.sonarcloud.properties`, `README.md`, and user guides; pin `flutter: ">=3.41.0"` (`CVE-2026-27704`); and regenerate `docs/SysdSafe_User_Guide.pdf`.
+  - [x] Run `flutter analyze`, `flutter test`, `shellcheck`, Snyk Code (`snyk code test`), OSV-Scanner, Grype/Trivy, and verify SonarQube Cloud (`TaliskerMan_SysdSafe`) Quality Gate `OK`.
+  - [x] Run `./build.sh` to compile 64-bit Flutter Linux release, build GPG-signed `sysdsafe_1.0.17_amd64.deb`, generate CycloneDX SBOM & SHA-512/SHA-256 manifests, stage in `~/NOBuilds/SysdSafe-11-27-2026-1.0.17/`, and publish GitHub Release `v1.0.17`.
+  - [x] Update `https://nordheim.online/sysdsafe/` (`Page 589`) to remove the YouTube placeholder mockup and resolve all 12 documentation discrepancies.

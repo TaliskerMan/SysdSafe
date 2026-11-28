@@ -4,6 +4,15 @@ All notable changes to the SysdSafe project are documented in this file. This pr
 
 ---
 
+## [1.0.17] - 2026-11-27
+
+### Added, Fixed & Released
+- **Official Linux Release (`v1.0.17` / `sysdsafe_1.0.17_amd64.deb`):** Published official GPG-signed Debian release rolling up all 54 `1.0.16` SonarQube Cloud and Snyk remediations (`LogService` `0600` 5 MiB CR/LF-sanitized log rotation, WCAG AA + `prefers-reduced-motion` HTML Audit Viewer, ES module `build_guide.js` path containment, and clean Dart/Shell static analysis).
+- **Flutter SDK Floor & Supply-Chain Hardening (`CVE-2026-27704`):** Pinned `flutter: ">=3.41.0"` in `pubspec.yaml` and enforced `flutter pub get --enforce-lockfile` in `build.sh`, achieving `0` Grype, OSV-Scanner, Trivy, and Snyk findings across `pubspec.lock` and `Audit/SBOM-Linux.json`.
+- **Documentation, PDF Manual & Website Sync:** Bundled `SysdSafe_User_Guide.pdf` (`v1.0.17`) and `.deb.sha512.asc` into the release archive, removed stale workstation `Audit/hardening_audit.json`, and updated `README.md`, `docs/USER_GUIDE.md`, and `https://nordheim.online/sysdsafe/` (`Page 589`).
+
+---
+
 ## [1.0.16] - 2026-11-15
 
 ### Security & SonarQube Cloud Quality Gate Remediation

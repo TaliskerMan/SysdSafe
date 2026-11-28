@@ -1,6 +1,6 @@
 title: SysdSafe
 subtitle: Installation and User Guide
-version: 1.0.16
+version: 1.0.17
 platforms: Linux (Debian, Ubuntu and derivatives)
 ## About SysdSafe
 
@@ -41,13 +41,13 @@ SysdSafe is free, open-source software under the GNU Affero General Public Licen
 | Recommended | `x11-xserver-utils` (for `xhost`), `xdg-utils`, `fonts-noto-core` |
 | Account | An administrator (sudo) account |
 
-Each release includes `sysdsafe_<version>_amd64.deb`, a detached GPG signature (`.sig`), a SHA-512 checksum and the public key (`pubkey.asc`).
+Each release includes `sysdsafe_1.0.17_amd64.deb`, detached GPG signatures (`.asc` and `.sig`), SHA-512/SHA-256 checksums, and the Nordheim Online public key (`chuck_pubkey.asc` / `pubkey.asc`).
 
 ```
-sha512sum -c sysdsafe_<version>_amd64.deb.sha512
-gpg --import pubkey.asc
-gpg --verify sysdsafe_<version>_amd64.deb.sig sysdsafe_<version>_amd64.deb
-sudo apt install ./sysdsafe_<version>_amd64.deb
+sha512sum -c sysdsafe_1.0.17_amd64.deb.sha512
+gpg --import chuck_pubkey.asc
+gpg --verify sysdsafe_1.0.17_amd64.deb.asc sysdsafe_1.0.17_amd64.deb
+sudo apt install ./sysdsafe_1.0.17_amd64.deb
 ```
 
 Open **SysdSafe** from your applications menu and enter your administrator password.
@@ -62,7 +62,7 @@ First restore any services you changed (see *Changes & Backups*), then `sudo apt
 
 ## Getting around
 
-The bottom bar has five sections: **Dashboard**, **Services**, **Backups**, **Reference** and **Logs**. The toolbar has:
+The bottom bar has seven sections: **Dashboard**, **Services**, **Backups**, **Reference**, **Logs**, **About**, and **Legal**. The toolbar has:
 
 | Button | What it does |
 |---|---|
@@ -154,7 +154,7 @@ sudo cp /var/lib/sysdsafe/app.log ~/ && sudo chown "$USER" ~/app.log
 |---|---|
 | Database (backups, settings, reference) | `/var/lib/sysdsafe/sysdsafe.db` |
 | Plain-text backups | `/var/lib/sysdsafe/backups/<unit>.backup` |
-| Application log | `/var/lib/sysdsafe/app.log` |
+| Application log | `/var/lib/sysdsafe/app.log` (`0600` root-only, 5 MiB rotated, CR/LF-sanitized) |
 | Latest audit (JSON) | `/var/lib/sysdsafe/hardening_audit.json` |
 | Audit report for your browser | `/run/user/<your uid>/sysdsafe/audit_viewer.html` |
 | Applied changes | `/etc/systemd/system/<unit>.d/sysdsafe-tier1.conf` |

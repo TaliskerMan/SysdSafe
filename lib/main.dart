@@ -1,4 +1,4 @@
-// Version 1.0.16 (single-sourced from pubspec.yaml)
+// Version 1.0.17 (single-sourced from pubspec.yaml; CP-ChangeComments: bumped for v1.0.17 release)
 // Copyright (C) 2026 Chuck Talk <chuck@nordheim.online>
 // This file is part of SysdSafe.
 //
