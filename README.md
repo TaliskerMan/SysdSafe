@@ -2,6 +2,13 @@
 
 SysdSafe is a graphical tool for auditing and hardening systemd services on Debian- and Ubuntu-based Linux. It reads systemd's own security audit (`systemd-analyze security`), explains each missing protection in plain language, and can apply a small set of low-risk settings for you as a separate, reversible drop-in file.
 
+<p align="center">
+  <a href="https://sonarcloud.io/summary/new_code?id=TaliskerMan_SysdSafe"><img src="https://sonarcloud.io/api/project_badges/measure?project=TaliskerMan_SysdSafe&metric=alert_status" alt="Quality Gate Status"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=TaliskerMan_SysdSafe"><img src="https://sonarcloud.io/api/project_badges/measure?project=TaliskerMan_SysdSafe&metric=security_rating" alt="Security Rating"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=TaliskerMan_SysdSafe"><img src="https://sonarcloud.io/api/project_badges/measure?project=TaliskerMan_SysdSafe&metric=reliability_rating" alt="Reliability Rating"></a>
+  <a href="https://sonarcloud.io/summary/new_code?id=TaliskerMan_SysdSafe"><img src="https://sonarcloud.io/api/project_badges/measure?project=TaliskerMan_SysdSafe&metric=sqale_rating" alt="Maintainability Rating"></a>
+</p>
+
 ## Features
 
 - **Exposure audit:** runs `systemd-analyze security` across all services and groups them by systemd's own exposure levels (UNSAFE, EXPOSED, MEDIUM, OK).
